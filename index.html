@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perumal Raj — Backend Engineer</title>
+<meta name="description" content="Explore Perumal Raj’s Java backend work, from distributed transactions to event streaming and AI research.">
+<link rel="stylesheet" href="style.css"><script defer src="app.js"></script><script defer src="scene.js"></script>
+</head><body>
+<header><div class="wrap bar">
+<a class="brand" href="#home" aria-label="Perumal Raj home"><svg viewBox="0 0 40 40" width="39" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"><path d="M3 28V12L20 3 37 12V27L30 31 20 25V15L12 19V33L20 37 26 34M3 12L12 17 28 8M20 25L37 15"/></svg>Perumal Raj</a>
+<nav><a href="#home">Home</a><a href="#projects">Projects</a><a href="#experience">Experience</a><a href="#lab">Lab</a></nav>
+<a class="btn" href="#contact">Get in touch <i data-icon="arrow"></i></a></div></header>
+<main class="wrap">
+<section id="home">
+<div class="intro"><div class="tag">Backend Software Engineer</div>
+<h1>Perumal Raj<span>.</span></h1>
+<p>I build reliable backend systems, from distributed transactions to real-time event streams.</p>
+<div class="actions"><a class="btn primary" href="#projects">Explore projects <i data-icon="down"></i></a><a class="btn" href="Perumal-Raj.pdf" download><i data-icon="download"></i> Résumé</a></div>
+<div class="social"><a href="https://github.com/APerumalRaj" aria-label="GitHub"><i data-icon="github"></i></a><a href="https://www.linkedin.com/in/perumal-raj-a-94a610217/" aria-label="LinkedIn"><i data-icon="linkedin"></i></a><a href="mailto:perumalraj024@gmail.com" aria-label="Email"><i data-icon="mail"></i></a><small><i data-icon="pin"></i> Chennai, India</small></div></div>
+<div class="visual"><canvas aria-label="Interactive 3D backend architecture. Drag to rotate or use arrow keys." tabindex="0"></canvas>
+<div id="labels"></div>
+<div class="controls"><button id="send"><i data-icon="play"></i><b>Send request</b></button><button id="pause" aria-label="Pause motion"><i data-icon="pause"></i></button><span id="status" aria-live="polite">Drag to rotate</span></div>
+</div></section>
+<div class="metrics">
+<div><i data-icon="code"></i><strong>10+</strong><em>REST APIs supported</em></div>
+<div><i data-icon="bolt"></i><strong>&lt;1s</strong><em>Selected API response times</em></div>
+<div><i data-icon="db"></i><strong>~60%</strong><em>Less SQL execution time¹</em></div>
+<div><i data-icon="stack"></i><strong>2.5+</strong><em>Years of experience</em></div>
+</div>
+<section id="projects" class="block"><div class="tag">Selected projects</div><h2>Systems I've built<span>.</span></h2><div id="list"></div></section>
+<section id="experience" class="block"><div class="tag">Experience</div><h2>Azentio Software<span>.</span></h2>
+<h3>Backend Software Engineer · January 2024 – Present</h3>
+<p>I develop Java and Spring Boot services for insurance and pension platforms. I implemented two-phase commit across Oracle databases to keep policy, risk, reinsurance and accounting records consistent.</p>
+<p>I also redesigned a document upload service after recurring production failures and brought selected API response times down from about three seconds to under one.</p>
+<small>¹ Selected Oracle workloads after PL/SQL and indexing improvements.</small>
+</section>
+<section id="lab" class="block"><div class="tag">Interactive lab · Simulation</div><h2>All or nothing<span>.</span></h2><p>Try creating a policy across four databases. Make one reject the prepare request and see how the transaction coordinator handles it.</p>
+<div id="nodes"></div><div class="actions"><button id="run" class="btn primary">Create policy</button><label><input type="checkbox" id="fail"> Fail reinsurance</label></div><p id="result" aria-live="polite">Ready to prepare four writes.</p></section>
+<footer id="contact" class="block"><div class="tag">Contact</div><h2>Let's talk<span>.</span></h2><a class="btn" href="mailto:perumalraj024@gmail.com">perumalraj024@gmail.com <i data-icon="arrow"></i></a> <a href="#home">Back to top ↑</a></footer>
+</main><dialog><form method="dialog"><button aria-label="Close">×</button></form><article></article></dialog>
+</body></html>
