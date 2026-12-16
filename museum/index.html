@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#060910" />
+    <title>Perumal Raj — Project Museum</title>
+    <meta
+      name="description"
+      content="A flashlight tour of Perumal Raj’s interactive 3D museum. Explore five projects in backend engineering, distributed systems and AI."
+    />
+    <link rel="icon" href="../assets/mark.svg" />
+    <link rel="preload" href="title.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="museum.css" />
+    <link rel="modulepreload" href="../assets/three/three.module.min.js" />
+    <script type="module" src="tour.js"></script>
+  </head>
+  <body data-view="hall">
+    <main>
+      <div id="fallback" hidden aria-hidden="true"></div>
+      <canvas
+        aria-label="Museum gallery. Select a case or walk using the arrow keys, then press Enter to explore."
+      ></canvas>
+      <div class="shade"></div>
+      <div class="top">
+        <button class="brand" aria-label="About Perumal Raj" data-about>
+          <i data-icon="museum"></i>
+          <span>Perumal Raj<small>Project Museum</small></span>
+        </button>
+        <nav id="progress" aria-label="Exhibits"></nav>
+        <div class="tools">
+          <button id="audio" class="circle" aria-label="Enable sound" title="Sound">
+            <i data-icon="mute"></i>
+          </button>
+          <button id="map" class="pill" aria-label="Museum map">
+            <i data-icon="map"></i><span>Floor map</span>
+          </button>
+          <button class="circle" data-about aria-label="Menu"><i data-icon="menu"></i></button>
+        </div>
+      </div>
+      <button id="return" class="pill"><i data-icon="back"></i>Gallery</button>
+      <section class="hall" aria-label="Current exhibit">
+        <div class="caption" aria-live="polite">
+          <small class="overline" id="number"></small>
+          <h1></h1>
+        </div>
+        <button class="circle prev" aria-label="Previous exhibit"><i data-icon="left"></i></button>
+        <button class="circle next" aria-label="Next exhibit"><i data-icon="right"></i></button>
+        <button class="action" id="explore">Explore <i data-icon="arrow"></i></button>
+      </section>
+      <div class="corner tally"><i data-icon="unlock"></i><span id="total"></span></div>
+      <div class="corner guide">
+        <span class="keys"><kbd>←</kbd><kbd>→</kbd> Move</span>
+        <span class="swipe"><i data-icon="move"></i>Swipe to move</span>
+      </div>
+
+      <section class="summary">
+        <small class="overline" id="seal"></small>
+        <h2 id="brief"></h2>
+        <p id="intro"></p>
+        <button id="break" class="action"></button>
+      </section>
+      <section id="floor" aria-label="Choose an exhibit">
+        <h2>Floor map</h2>
+        <div id="pins"></div>
+      </section>
+      <article id="story" aria-labelledby="title" tabindex="-1">
+        <small id="tag"></small>
+        <h2 id="title"></h2>
+        <div id="stack"></div>
+        <div id="notes"></div>
+        <div id="source"></div>
+      </article>
+      <div id="loading" role="status"><i data-icon="museum"></i><small>Opening the museum</small></div>
+      <noscript
+        >This museum uses JavaScript. <a href="../Perumal-Raj.pdf">Read Perumal's résumé</a>.</noscript
+      >
+    </main>
+    <dialog aria-labelledby="profile">
+      <form method="dialog">
+        <button class="circle" aria-label="Close"><i data-icon="close"></i></button>
+      </form>
+      <small>About the engineer</small>
+      <h2 id="profile">Perumal Raj</h2>
+      <p>
+        I'm a backend engineer in Chennai. At Azentio Software I build Java and Spring Boot services for
+        insurance and pension platforms.
+      </p>
+      <div class="links">
+        <a href="../Perumal-Raj.pdf" class="pill" download>Résumé <i data-icon="down"></i></a>
+        <a class="circle" href="https://github.com/APerumalRaj" aria-label="GitHub"
+          ><i data-icon="github"></i
+        ></a>
+        <a class="circle" href="https://www.linkedin.com/in/perumal-raj-a-94a610217/" aria-label="LinkedIn"
+          ><i data-icon="linkedin"></i
+        ></a>
+        <a class="circle" href="mailto:perumalraj024@gmail.com" aria-label="Email"
+          ><i data-icon="mail"></i
+        ></a>
+      </div>
+      <div class="options">
+        <button id="motion"></button>
+        <button id="reset">Reset exhibit seals<i data-icon="reset"></i></button>
+        <a href="../">Visit The Living Backend<i data-icon="arrow"></i></a>
+      </div>
+    </dialog>
+  </body>
+</html>
