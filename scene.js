@@ -1,130 +1,371 @@
-// Orthographic projection. Static geometry is cached between camera movements.
-const canvas=$('canvas'), layer=document.createElement('canvas'), screen=canvas.getContext('2d'), ctx=layer.getContext('2d')
-let angle=Math.PI/4, scale, paused=matchMedia('(prefers-reduced-motion:reduce)').matches, start=null, frame, visible=true
-const cyan='#47ffe4', blue='#54baff', violet='#ab89ff'
-const modules=[
- [0,0,cyan,'API Gateway',5,182],
- [-251,0,blue,'ResearchOS',0,87],
- [0,-251,violet,'ATOM V2',1,84],
- [251,0,blue,'PostgreSQL',5,84],
- [0,251,cyan,'LogStream',2,78]
+import * as T from './assets/three/three.module.min.js'
+import { makeLayer } from './hardware.js'
+
+const tau = Math.PI * 2
+const mix = T.MathUtils.lerp
+const clamp = (x, low = 0, high = 1) => Math.min(high, Math.max(low, x))
+const smooth = (t) => t * t * (3 - 2 * t)
+// Each destination has its own camera azimuth, elevation, roll, distance,
+// layer spacing and horizontal spread. Angles continue through a full orbit.
+const views = [
+  [0.65, 0.54, -0.13, 13.9, 0.67, 0],
+  [2.22, 0.28, 0.08, 17.3, 1.17, 0],
+  [3.87, 0.65, 0.19, 13.6, 0.66, 0],
+  [5.5, 1.24, 0, 15.5, 0, 1],
+  [6.92, 0.42, -0.26, 14.5, 0.78, 0],
 ]
-const labels=modules.map(([x,z,c,title,id])=>{
- let b=document.createElement('button');b.className='node';b.style.setProperty('--c',c);b.textContent=title;b.onclick=()=>show(id);$('#labels').append(b);return b
-})
-function project(x,z,h=0){
- return [400+.92*(x*Math.cos(angle)-z*Math.sin(angle)),332+.53*(x*Math.sin(angle)+z*Math.cos(angle))-h]
+function path(a, b, t) {
+  const v = a.map((start, i) => mix(start, b[i], t))
+  const lift = Math.sin(t * Math.PI)
+  v[2] += 0.28 * lift
+  v[3] -= 4.9 * lift
+  return v
 }
-function line(points,color,width=1,fill=null,glow=0,g=ctx){
- g.beginPath();points.forEach(p=>g.lineTo(...p));g.strokeStyle=color;g.lineWidth=width
- if(fill){g.closePath();g.fillStyle=fill;g.fill()}
- g.shadowBlur=glow*scale;g.shadowColor=color;g.stroke();g.shadowBlur=0
+function pose(position) {
+  const i = Math.min(views.length - 2, Math.floor(position))
+  return path(views[i], views[i + 1], smooth(position - i))
 }
-function light(g,[x,y],c,r){
- const gradient=g.createRadialGradient(x,y,0,x,y,r)
- gradient.addColorStop(0,c);gradient.addColorStop(1,c.slice(0,7)+'00')
- g.fillStyle=gradient;g.fillRect(x-r,y-r,r*2,r*2)
+
+function haloTexture() {
+  const data = new Uint8Array(64 * 64 * 4)
+  for (let i = 0; i < 4096; i++) {
+    const r = Math.hypot((i % 64) - 31.5, Math.floor(i / 64) - 31.5) / 32
+    data.set([255, 255, 255, 255 * Math.max(0, 1 - r) ** 2.8], i * 4)
+  }
+  const map = new T.DataTexture(data, 64, 64)
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
 }
-function slab(x,z,y,r,h,c,glass=false,round=false){
- const corners=round?Array.from({length:52},(_,i)=>[r*Math.cos(i*Math.PI/26),r*Math.sin(i*Math.PI/26)]):[[-r,-r],[r,-r],[r,r],[-r,r]]
- const plane=t=>corners.map(([u,v])=>project(x+u,z+v,t))
- const a=plane(y),b=plane(y+h)
- const [px,py]=project(x,z,y)
- const grad=ctx.createLinearGradient(px-r,py,px+r,py)
- ;[0,.26,.49,.51,.8,1].forEach((n,i)=>grad.addColorStop(n,glass?c+['50','0a','34','70','09','55'][i]:['#163654','#0b192e','#224161','#091328','#132540','#081524'][i]))
- a.forEach((p,i)=>{
- let j=(i+1)%a.length
- if(a[j][0]<p[0])line([p,a[j],b[j],b[i]],round?'transparent':c+'70',.9,grad)
- })
- const top=ctx.createLinearGradient(px-r,py-r,px+r,py)
- top.addColorStop(0,glass?c+'66':'#254768');top.addColorStop(.55,glass?c+'12':'#10233b');top.addColorStop(1,c+'66')
- line([...b,b[0]],c,1.3,top,glass?9:3)
- line([...a,a[0]].filter(p=>p[1]>=py-.01).sort((u,v)=>u[0]-v[0]),c,1.5,null,8)
+function orbit(parent, radius, tilt, opacity, count) {
+  const orbit = new T.Group()
+  parent.add(orbit)
+  orbit.rotation.z = tilt
+  const curve = new T.EllipseCurve(0, 0, radius, radius)
+  const geo = new T.BufferGeometry().setFromPoints(curve.getPoints(240))
+  const line = new T.Line(geo, new T.LineBasicMaterial({ color: 0x55e5ff, transparent: true, opacity }))
+  line.rotation.x = -Math.PI / 2
+  orbit.add(line)
+  const points = []
+  for (let i = 0; i < count; i++) {
+    const x = Math.cos((i * tau) / count),
+      z = Math.sin((i * tau) / count)
+    const h = radius + (i % 5 === 0 ? 0.119 : 0.04)
+    points.push(x * radius, 0, z * radius, x * h, 0, z * h)
+  }
+  const ticks = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  orbit.add(new T.LineSegments(ticks, line.material))
+  return orbit
 }
-function model([x,z,c,title,id,height]){
- const center=!x&&!z,r=center?78:44,db=title==='PostgreSQL'
- const p=(u,v,h)=>project(x+u,z+v,h)
- light(ctx,p(0,0,0),c+'45',r*1.9)
- slab(x,z,0,r+9,9,c)
- for(let i=0;i<3;i++){
- const y=14+i*(center?25:19)
- slab(x,z,y,r,center?18:14,c,false,db)
- if(!db){
- for(let k=0;k<3;k++)line([p(-r+9+k*7,r,y+6),p(-r+12+k*7,r,y+6)],c,2,null,5)
- for(let k=0;k<9;k++)line([p(r,5+k*4,y+3),p(r,5+k*4,y+10)],'#050d1a',1.7)
- }
- }
- if(center){
- light(ctx,p(0,0,112),c+'88',112)
- slab(x,z,94,63,6,c,true)
- slab(x,z,109,32,38,c,true)
- slab(x,z,101,59,66,c,true)
- slab(x,z,169,61,4,c,true)
- for(let j=0;j<3;j++){
- let t=179+j*10
- line([p(-18,18,t),p(0,0,t-11),p(18,-18,t)],'#e2ffff',3,null,11)
- }
- }else if(!db){
- slab(x,z,71,24,4,c,true)
- for(let i=-1;i<=1;i++)line([p(-11,i*7,76),p(11,i*7,76)],c,2,null,5)
- }else slab(x,z,69,30,3,c,true,true)
+function stars(parent) {
+  const coords = []
+  for (let i = 0; i < 2400; i++)
+    coords.push((Math.random() - 0.5) * 22, (Math.random() - 0.5) * 19, (Math.random() - 0.5) * 22)
+  const geo = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(coords, 3))
+  parent.add(
+    new T.Points(
+      geo,
+      new T.PointsMaterial({
+        color: 0x82dfff,
+        size: 0.02,
+        opacity: 0.48,
+        transparent: true,
+        depthWrite: false,
+      }),
+    ),
+  )
 }
-function draw(){
- const bounds=canvas.getBoundingClientRect()
- scale=Math.min(devicePixelRatio,2)*bounds.width/800
- layer.width=canvas.width=Math.round(800*scale);layer.height=canvas.height=Math.round(650*scale)
- for(const g of [ctx,screen])g.setTransform(scale,0,0,scale,0,0)
- for(let i=-800;i<=800;i+=32){
- line([project(i,-800),project(i,800)],'#397ca52d',.8)
- line([project(-800,i),project(800,i)],'#397ca52d',.8)
- for(let j=-640;j<=640;j+=32){
- let [x,y]=project(i,j)
- ctx.fillStyle=(i*31+j*13)%224===0?'#63daff99':'#5194bd66';ctx.fillRect(x,y,1.6,1.6)
- }
- }
- for(let [x,z,c] of modules.slice(1)){
- for(let k=-2;k<=2;k++){
- const p=t=>project(x*t+(z?k*9:0),z*t+(x?k*9:0))
- line([p(.2),p(1.7)],c+(k?'67':'ef'),k?1:2,null,k?0:10)
- light(ctx,p(1.37+k*.06),c,4)
- }
- }
- ctx.globalCompositeOperation='destination-in'
- ctx.save();ctx.translate(400,315);ctx.scale(1,.76)
- const fade=ctx.createRadialGradient(0,0,170,0,0,399);fade.addColorStop(0,'white');fade.addColorStop(1,'transparent')
- ctx.fillStyle=fade;ctx.fillRect(-400,-400,800,800);ctx.restore();ctx.globalCompositeOperation='source-over'
- ;[...modules].sort((a,b)=>project(...a.slice(0,2))[1]-project(...b.slice(0,2))[1]).forEach(model)
- modules.forEach(([x,z,c,title,id,h],i)=>{
- const [u,v]=project(x,z,h+21+(i===0?64:0))
- labels[i].style.left=u/8+'%';labels[i].style.top=v/6.5+'%'
- })
- render()
+
+export function createScene(canvas, position, paused, openProject) {
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    context: canvas.getContext('webgl2'),
+    alpha: true,
+    antialias: true,
+  })
+  const camera = new T.PerspectiveCamera(42, 1, 0.1, 60)
+  const scene = new T.Scene()
+  const core = new T.Group()
+  scene.add(core)
+  stars(scene)
+  const raycaster = new T.Raycaster()
+  function pick(event) {
+    const rect = canvas.getBoundingClientRect()
+    const x = (event.clientX - rect.left) / rect.width
+    const y = (event.clientY - rect.top) / rect.height
+    raycaster.setFromCamera({ x: x * 2 - 1, y: 1 - y * 2 }, camera)
+    const hit = raycaster.intersectObjects(
+      layers.map((layer) => layer.group.children[0]),
+      false,
+    )[0]
+    return hit ? layers.findIndex((layer) => layer.group === hit.object.parent) : -1
+  }
+  const texture = haloTexture()
+  function glow(parent, color, size, x = 0, y = 0, z = 0, opacity = 0.9) {
+    const material = new T.SpriteMaterial({
+      map: texture,
+      color,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      opacity,
+    })
+    const sprite = new T.Sprite(material)
+    sprite.scale.setScalar(size)
+    sprite.position.set(x, y, z)
+    parent.add(sprite)
+    return sprite
+  }
+  const layers = views.map((_, i) => {
+    const layer = makeLayer(i)
+    core.add(layer.group)
+    const halos = []
+    for (let side = 0; side < 4; side++) {
+      const pos = [0, 1.58, 0, -1.58]
+      halos.push(glow(layer.group, 0x00edff, 2.7, pos[side], -0.265, pos[(side + 1) % 4], 0.34))
+    }
+    return { ...layer, halos }
+  })
+  glow(core, 0x0384e5, 7.2, 0, -1.7, 0, 0.46)
+  const tracks = [
+    [3.24, 0.15, 0.34, 100],
+    [3.96, -0.18, 0.24, 0],
+    [4.16, -0.18, 0.13, 160],
+    [3.61, 0.95, 0.14, 0],
+  ].map(([r, tilt, alpha, ticks], i) => {
+    const group = orbit(core, r, tilt, alpha, ticks)
+    const head = new T.Group()
+    group.add(head)
+    glow(head, 0x2dfffc, 0.5)
+    const bead = new T.Mesh(new T.SphereGeometry(0.035, 10, 8), new T.MeshBasicMaterial({ color: 0xe5fffc }))
+    head.add(bead)
+    const tailPoints = []
+    for (let k = 0; k <= 32; k++)
+      tailPoints.push(new T.Vector3(Math.cos(k * 0.009) * r, 0, -Math.sin(k * 0.009) * r))
+    const tail = new T.Line(
+      new T.BufferGeometry().setFromPoints(tailPoints),
+      new T.LineBasicMaterial({ color: 0x6fffea, transparent: true, opacity: 0.72 }),
+    )
+    group.add(tail)
+    return { head, r, tail }
+  })
+  const beams = []
+  for (let i = 0; i < 4; i++) {
+    const beam = new T.Mesh(
+      new T.CylinderGeometry(0.013, 0.013, 1, 8),
+      new T.MeshBasicMaterial({ color: 0x50fffa }),
+    )
+    core.add(beam)
+    beams.push({ beam, dot: glow(core, 0x35faff, 0.52) })
+  }
+  let spin = 0,
+    pitch = 0,
+    drag = null,
+    dx = 0,
+    dy = 0,
+    pointerX = 0,
+    pointerY = 0
+  let target = position,
+    view = pose(position),
+    flight = null,
+    selection = -1
+  let tx = 'Idle',
+    reject = false,
+    trace = -10000,
+    elapsed = 0,
+    previous = 0,
+    frame = 0,
+    dirty = true
+  const packet = glow(core, 0x68ffff, 1.03)
+  packet.add(new T.Mesh(new T.SphereGeometry(0.06, 12, 10), new T.MeshBasicMaterial({ color: 0xffffff })))
+  const baseColors = [0x81fff0, 0x33f8ff, 0x35d9ff, 0x5297ff, 0x9fbfff]
+  const spread = [
+    [0, -1],
+    [1, 0],
+    [0, 0],
+    [0, 1],
+    [-1, 0],
+  ]
+  const vertical = new T.Vector3(0, 1, 0)
+  let quality = 1,
+    slowFrames = 0
+  function draw(now) {
+    frame = 0
+    if (renderer.getContext().isContextLost()) return
+    const dt = Math.min(0.085, (now - previous) / 1000)
+    previous = now
+    if (!paused) elapsed += dt
+    // Keep camera travel responsive on low-power GPUs.
+    if (!paused && quality > 0.71 && dt > 0.04) {
+      if (++slowFrames >= 12) {
+        quality = 0.7
+        resize()
+      }
+    } else if (dt < 0.025) slowFrames = 0
+    const blend = paused ? 1 : 1 - Math.exp(-dt * 8)
+    const progress = (now - trace) / 850
+    const sending = progress >= 0 && progress < 3
+    packet.visible = sending
+    if (sending) {
+      const angle = progress * tau
+      packet.position.set(Math.sin(angle) * 2.36, 1.7 - progress * 1.11, Math.cos(angle) * 2.36)
+    }
+    if (flight) {
+      const t = clamp((now - flight.start) / 1120)
+      view = path(flight.from, views[flight.to], smooth(t))
+      if (t === 1) flight = null
+    } else {
+      position = mix(position, target, blend)
+      if (Math.abs(position - target) < 0.001) position = target
+      view = pose(position)
+    }
+    const [az, el, roll, radius, gap, split] = view
+    pointerX = mix(pointerX, dx, blend)
+    pointerY = mix(pointerY, dy, blend)
+    const yaw = az + spin + (paused ? 0 : pointerX * 0.16 + Math.sin(elapsed * 0.5) * 0.092)
+    const tilt = clamp(el + pitch + (paused ? 0 : pointerY * 0.1), -0.35, 1.53)
+    const distance = radius
+    camera.position.setFromSphericalCoords(distance, Math.PI / 2 - tilt, yaw)
+    camera.lookAt(0, 0, 0)
+    camera.rotateZ(roll)
+    core.position.y = 0.08 + Math.sin(elapsed * 1.18) * 0.063
+    layers.forEach(({ group, light, halos, glass }, i) => {
+      const active = (sending ? Math.floor(progress) * 2 : selection) === i
+      const accent = active ? 1 : 0
+      const [x, z] = spread[i]
+      const away = 2.32 * split
+      const node = i < 2 ? i : i - 1
+      const failed = reject && node === 2 && i !== 2
+      const labColor =
+        tx === 'Idle'
+          ? 0x58cfff
+          : failed
+            ? 0xff4635
+            : tx === 'Committed'
+              ? 0x53ffd1
+              : tx === 'Rolled back'
+                ? 0xffae5c
+                : 0xffde76
+      light.color.set(active ? 0xffffff : split > 0.55 ? labColor : baseColors[i])
+      glass.color.copy(light.color)
+      halos.forEach((s) => {
+        s.material.color.copy(light.color)
+        s.material.opacity = (i === 4 ? 0.12 : 0.36) + 0.52 * accent
+      })
+      group.position.set(x * away, (2 - i) * gap, z * away)
+      group.rotation.y = (i - 2) * (0.055 * Math.sin(elapsed * 0.6) * Math.max(0, gap - 0.7) + split * 0.17)
+      group.scale.setScalar(mix(group.scale.x, (1 - 0.55 * split) * (1 + accent * 0.115), blend))
+    })
+    tracks.forEach(({ head, tail, r }, i) => {
+      const theta = elapsed * (0.23 + i * 0.11) + i * 1.89
+      head.position.set(r * Math.cos(theta), 0, r * Math.sin(theta))
+      tail.rotation.y = -theta
+    })
+    beams.forEach(({ beam, dot }, i) => {
+      const a = layers[i].group.position,
+        b = layers[i + 1].group.position
+      const from = split > 0.5 ? layers[2].group.position : a
+      const to = split > 0.5 ? (i < 2 ? a : b) : b
+      const vector = new T.Vector3().subVectors(to, from)
+      beam.scale.y = vector.length()
+      beam.quaternion.setFromUnitVectors(vertical, vector.normalize())
+      beam.position.lerpVectors(from, to, 0.5)
+      beam.material.color.copy(layers[i < 2 ? i : i + 1].light.color)
+      dot.material.color.copy(beam.material.color)
+      dot.position.lerpVectors(from, to, (elapsed * 0.72) % 1)
+    })
+    renderer.render(scene, camera)
+    if (!paused || sending || dirty || flight) request()
+    dirty = false
+  }
+  function request() {
+    if (!frame) frame = requestAnimationFrame(draw)
+  }
+  function resize() {
+    const size = Math.round(quality * Math.min(1550, canvas.clientWidth * Math.min(devicePixelRatio, 1.75)))
+    if (canvas.width !== size) renderer.setSize(size, size, false)
+    request()
+  }
+  new ResizeObserver(resize).observe(canvas)
+  resize()
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId)
+    drag = { x: e.clientX, y: e.clientY, spin, pitch }
+  }
+  canvas.onpointermove = (e) => {
+    if (!drag) {
+      if (target === 1 && !flight && e.pointerType === 'mouse') {
+        selection = pick(e)
+        canvas.style.cursor = selection < 0 ? '' : 'pointer'
+        request()
+      }
+      return
+    }
+    spin = drag.spin + (drag.x - e.clientX) * 0.009
+    pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.006, -0.64, 0.68)
+    request()
+  }
+  canvas.onpointerup = (e) => {
+    if (drag && !flight && target === 1 && Math.hypot(drag.x - e.clientX, drag.y - e.clientY) < 6) {
+      const index = pick(e)
+      if (index >= 0) openProject(index)
+    }
+  }
+  canvas.onpointerleave = () => {
+    selection = -1
+    canvas.style.cursor = ''
+    request()
+  }
+  canvas.onlostpointercapture = () => {
+    drag = null
+  }
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return
+    dx = (2 * e.clientX) / innerWidth - 1
+    dy = (2 * e.clientY) / innerHeight - 1
+  })
+  canvas.onkeydown = (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'].includes(e.key)) return
+    e.preventDefault()
+    if (e.key === 'Home') spin = pitch = 0
+    if (e.key === 'ArrowRight') spin -= 0.18
+    if (e.key === 'ArrowLeft') spin += 0.18
+    if (e.key === 'ArrowUp') pitch = clamp(pitch + 0.1, -0.64, 0.68)
+    if (e.key === 'ArrowDown') pitch = clamp(pitch - 0.1, -0.64, 0.68)
+    request()
+  }
+  return {
+    scroll(value) {
+      if (flight && Math.abs(value - flight.to) > 0.02) flight = null
+      target = value
+      if (paused) position = value
+      request()
+    },
+    fly(to) {
+      flight = { from: view, to, start: performance.now() }
+      position = target = to
+      spin = pitch = 0
+      selection = -1
+      canvas.style.cursor = ''
+      request()
+    },
+    highlight(i) {
+      selection = i
+      request()
+    },
+    pause(value) {
+      paused = value
+      flight = null
+      request()
+    },
+    transaction(state, failed) {
+      tx = state
+      reject = failed
+      request()
+    },
+    trace() {
+      trace = performance.now()
+      request()
+    },
+  }
 }
-function render(now=performance.now()){
- cancelAnimationFrame(frame)
- screen.clearRect(0,0,800,650);screen.drawImage(layer,0,0,800,650)
- let elapsed=start===null?-1:now-start
- modules.slice(1).forEach(([x,z,c,title],i)=>{
- const active=elapsed>=i*850&&elapsed<(i+1)*850
- if(active)$('#status').textContent=title
- if(paused&&!active)return
- const phase=active?(elapsed-i*850)/850:(now/2900+i*.33)%1
- const t=.35+.44*phase
- const pos=project(x*t,z*t)
- light(screen,pos,c,active?24:11);light(screen,pos,'#ffffff',active?7:4)
- })
- if(elapsed>=3400){start=null;$('#status').textContent='Trace complete';$('#send').disabled=false}
- if(visible&&(!paused||start!==null))frame=requestAnimationFrame(render)
-}
-$('#send').onclick=()=>{start=performance.now();$('#send').disabled=true;render()}
-function toggle(){
- $('#pause').innerHTML=icon(paused?'play':'pause');$('#pause').setAttribute('aria-label',paused?'Resume motion':'Pause motion');render()
-}
-$('#pause').onclick=()=>{paused=!paused;toggle()}
-let prev
-canvas.onpointerdown=e=>{prev=e.clientX;canvas.setPointerCapture(e.pointerId)}
-canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){angle+=(e.clientX-prev)*.006;prev=e.clientX;draw()}}
-canvas.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home'].includes(e.key)){e.preventDefault();angle=e.key==='Home'?Math.PI/4:angle+(e.key==='ArrowLeft'?-.1:.1);draw()}}
-new ResizeObserver(draw).observe(canvas)
-new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;render()}).observe(canvas)
-draw();toggle()
